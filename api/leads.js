@@ -5,7 +5,10 @@ export default async function handler(req,res){
  const send=(status,body)=>{res.setHeader('Cache-Control','no-store');return res.status(status).json(body);};
  const env=process.env,portal=env.HUBSPOT_PORTAL_ID,form=env.HUBSPOT_FORM_ID;
  const allowed=(env.LEAD_ALLOWED_ORIGINS||'').split(',').map(v=>v.trim()).filter(v=>safeUrl(v)?.origin===v);
- const configured=Boolean(portal&&form&&allowed.length),published=env.HUBSPOT_FORM_PUBLISHED==='true';
+ const locationId=env.GHL_LOCATION_ID||'v64U5HeRkuSxEAN2w8uj';
+ const workflowId=env.GHL_WORKFLOW_ID||'7c79dcf9-3e97-423c-b1e5-98be3857c82c';
+ const ghl=Boolean(env.GHL_PRIVATE_TOKEN?.trim());
+ const configured=Boolean((ghl||(portal&&form))&&allowed.length),published=ghl||env.HUBSPOT_FORM_PUBLISHED==='true';
  if(req.method==='GET')return send(200,{configured,ready:configured&&published,status:!configured?'unconfigured':!published?'awaiting_form_publication':'ready'});
  if(req.method!=='POST'){res.setHeader('Allow','GET, POST');return send(405,{ok:false,error:'Method not allowed'});}
  if(!configured||!published)return send(503,{ok:false,error:'Enquiries not ready'});
@@ -22,6 +25,23 @@ export default async function handler(req,res){
  const fields=['email','firstname','lastname','phone'].filter(k=>data[k]?.trim()).map(name=>({name,value:data[name].trim(),objectTypeId:'0-1'}));
  const labels={company:'Business',interest:'Interest',workflow:'Workflow',website:'Website or inspiration',referrer:'Referrer',utm_source:'UTM source',utm_medium:'UTM medium',utm_campaign:'UTM campaign',utm_content:'UTM content',utm_term:'UTM term'};
  const message=[...Object.entries(labels).filter(([key])=>data[key]?.trim()).map(([key,label])=>`${label}: ${data[key].trim()}`),`Enquiry page: ${page.href}`,data.challenge&&`Opportunity: ${data.challenge}`,data.message&&`Message: ${data.message}`].filter(Boolean).join('\n');fields.push({name:'message',value:message,objectTypeId:'0-1'});
+ if(ghl){
+  let stage='contact';
+  const call=async(path,body)=>{const response=await fetch('https://services.leadconnectorhq.com'+path,{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+env.GHL_PRIVATE_TOKEN,Version:'v3','Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(8000)});if(!response.ok)throw Error('delivery');return response.json();};
+  try{
+   const contact=await call('/contacts/upsert',{locationId,firstName:data.firstname.trim(),email:data.email.trim(),...(data.lastname?.trim()?{lastName:data.lastname.trim()}:{}),...(data.phone?.trim()?{phone:data.phone.trim()}:{}),source:'Sovereign HQ website'});
+   const id=contact?.contact?.id;
+   if(typeof id!=='string'||!id||contact.contact.locationId!==locationId)throw Error('contact');
+   stage='note';
+   const escape=v=>v.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+   const note=await call('/contacts/'+encodeURIComponent(id)+'/notes',{body:escape(message+'\nConsent: visitor agreed to use details to respond to this enquiry.\nReceived: '+new Date().toISOString())});
+   if(!note?.note?.id)throw Error('note');
+   stage='workflow';
+   const enrolled=await call('/contacts/'+encodeURIComponent(id)+'/workflow/'+encodeURIComponent(workflowId),{});
+   if(enrolled?.succeeded!==true&&enrolled?.succeded!==true)throw Error('workflow');
+   return send(200,{ok:true});
+  }catch{return send(502,{ok:false,error:stage==='contact'?'Enquiry delivery could not be confirmed. Please contact us directly.':'Your contact may be saved, but follow-up could not be confirmed. Please contact us directly.',code:'GHL_DELIVERY_UNCONFIRMED',stage});}
+ }
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
  try{const response=await fetch(`https://api.hsforms.com/submissions/v3/integration/submit/${encodeURIComponent(portal)}/${encodeURIComponent(form)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fields,context:{pageUri:page.href,pageName:'Sovereign HQ enquiry'},legalConsentOptions:{consent:{consentToProcess:true,text:'I agree that Sovereign HQ may use these details to respond to my enquiry.'}}}),signal:controller.signal});if(!response.ok)return send(502,{ok:false,error:'Enquiry delivery failed'});return send(200,{ok:true});}catch{return send(502,{ok:false,error:'Enquiry delivery failed'});}finally{clearTimeout(timer);}
 }
