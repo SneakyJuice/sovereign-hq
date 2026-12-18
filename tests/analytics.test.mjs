@@ -101,12 +101,12 @@ test('click classification covers tel, mailto, and booking links only', () => {
   assert.equal(classifyClick(anchor({href: 'tel:+18483911819'})), 'click_call');
   assert.equal(classifyClick(anchor({href: 'mailto:Anthony@sovereign-hq.com'})), 'click_email');
   assert.equal(classifyClick(anchor({
-    href: 'https://cal.com/zion-sealey-hjalio/discovery',
+    href: 'https://api.leadconnectorhq.com/widget/booking/FM9omnNQ0qbBOPOEap7u',
     text: 'Book a discovery call',
     booking: true,
   })), 'click_book');
   assert.equal(classifyClick(anchor({
-    href: 'https://cal.com/example/15',
+    href: 'https://api.leadconnectorhq.com/widget/bookings/sovereign-hq-discovery-call',
     text: 'Schedule',
   })), 'click_book');
   assert.equal(classifyClick(anchor({href: '/book', text: 'Book a call'})), 'click_book');
@@ -120,7 +120,7 @@ test('click classification covers tel, mailto, and booking links only', () => {
     parents: [region('footer')],
   })), 'footer');
   assert.equal(linkLocation(anchor({
-    href: 'https://cal.com/zion-sealey-hjalio/discovery',
+    href: 'https://api.leadconnectorhq.com/widget/booking/FM9omnNQ0qbBOPOEap7u',
     parents: [region('section', 'pricing')],
   })), 'pricing');
 });

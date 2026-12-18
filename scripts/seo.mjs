@@ -1,4 +1,4 @@
-export const DEFAULT_BOOKING_URL = 'https://cal.com/zion-sealey-hjalio/discovery';
+export const DEFAULT_BOOKING_URL = 'https://api.leadconnectorhq.com/widget/booking/FM9omnNQ0qbBOPOEap7u';
 
 /* Live Stripe Payment Links. Keys match data-tier on each buy button.
    data-stripe-payment-url on the button wins when it is a valid https URL. */

@@ -33,7 +33,7 @@ export function classifyClick(anchor) {
   if (/^mailto:/i.test(raw) || /^mailto:/i.test(abs)) return 'click_email';
   if (anchor.hasAttribute?.('data-booking-cta')) return 'click_book';
   const probe = `${raw} ${abs}`;
-  if (/https?:\/\/(?:www\.)?cal\.com\b/i.test(probe)) return 'click_book';
+  if (/https?:\/\/api\.leadconnectorhq\.com\/widget\/bookings?\//i.test(probe)) return 'click_book';
   if (/https?:\/\/(?:www\.)?calendly\.com\b/i.test(probe)) return 'click_book';
   try {
     const url = new URL(abs, 'https://sovereign-hq.com');

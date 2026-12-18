@@ -83,7 +83,7 @@ test('website-design includes a safe Organization JSON-LD hook', () => {
 });
 
 test('locked service tiers replace the old website offer and SaaS grid', () => {
-  const booking = 'https://cal.com/zion-sealey-hjalio/discovery';
+  const booking = 'https://api.leadconnectorhq.com/widget/booking/FM9omnNQ0qbBOPOEap7u';
   const partial = read('partials/service-tiers.html').trim();
   const pages = ['index.html', 'website-design.html', 'pricing.html'].map(read);
   for (const html of pages) {
@@ -118,10 +118,10 @@ test('locked service tiers replace the old website offer and SaaS grid', () => {
 test('siteConfigScript uses the locked booking URL unless an https override is set', async () => {
   const {siteConfigScript, resolveBookingUrl} = await import('../scripts/seo.mjs');
   assert.equal(resolveBookingUrl({}), '');
-  assert.match(siteConfigScript({}), /https:\/\/cal\.com\/zion-sealey-hjalio\/discovery/);
+  assert.match(siteConfigScript({}), /https:\/\/api\.leadconnectorhq\.com\/widget\/booking\/FM9omnNQ0qbBOPOEap7u/);
   assert.match(siteConfigScript({}), /__SOVEREIGN_STRIPE_PAYMENT_URLS__=\{"website":"https:\/\/buy\.stripe\.com\/cNi8wQ74LcEPe2Ye813oA00","care":"https:\/\/buy\.stripe\.com\/28E3cwcp57kvbUQaVP3oA01","custom":"https:\/\/buy\.stripe\.com\/4gMaEY88PcEP2kg8NH3oA02"\}/);
   assert.match(siteConfigScript({SOVEREIGN_BOOKING_URL: 'https://cal.example.com/a'}), /https:\/\/cal\.example\.com\/a/);
-  assert.match(siteConfigScript({BOOKING_URL: 'http://insecure.example/book'}), /https:\/\/cal\.com\/zion-sealey-hjalio\/discovery/);
+  assert.match(siteConfigScript({BOOKING_URL: 'http://insecure.example/book'}), /https:\/\/api\.leadconnectorhq\.com\/widget\/booking\/FM9omnNQ0qbBOPOEap7u/);
 });
 
 test('build copies crawl files and bakes an https booking URL into dist', () => {
@@ -129,7 +129,7 @@ test('build copies crawl files and bakes an https booking URL into dist', () => 
   execFileSync('node', ['scripts/build.mjs'], {cwd: root, env: emptyEnv});
   assert.equal(readFileSync(join(root, 'dist/robots.txt'), 'utf8'), read('robots.txt'));
   assert.equal(readFileSync(join(root, 'dist/sitemap.xml'), 'utf8'), read('sitemap.xml'));
-  assert.match(readFileSync(join(root, 'dist/assets/site-config.js'), 'utf8'), /window\.__SOVEREIGN_BOOKING_URL__="https:\/\/cal\.com\/zion-sealey-hjalio\/discovery"/);
+  assert.match(readFileSync(join(root, 'dist/assets/site-config.js'), 'utf8'), /window\.__SOVEREIGN_BOOKING_URL__="https:\/\/api\.leadconnectorhq\.com\/widget\/booking\/FM9omnNQ0qbBOPOEap7u"/);
 
   execFileSync('node', ['scripts/build.mjs'], {
     cwd: root,
@@ -140,7 +140,7 @@ test('build copies crawl files and bakes an https booking URL into dist', () => 
   assert.doesNotMatch(config, /calendly\.com|cal\.com\/daymond/i);
 
   execFileSync('node', ['scripts/build.mjs'], {cwd: root, env: emptyEnv});
-  assert.match(readFileSync(join(root, 'dist/assets/site-config.js'), 'utf8'), /window\.__SOVEREIGN_BOOKING_URL__="https:\/\/cal\.com\/zion-sealey-hjalio\/discovery"/);
+  assert.match(readFileSync(join(root, 'dist/assets/site-config.js'), 'utf8'), /window\.__SOVEREIGN_BOOKING_URL__="https:\/\/api\.leadconnectorhq\.com\/widget\/booking\/FM9omnNQ0qbBOPOEap7u"/);
 
   const loader = 'googletagmanager.com/gtag/js?id=G-B3T60WYGQ4';
   for (const page of ['index.html', 'pricing.html', 'website-design.html']) {
