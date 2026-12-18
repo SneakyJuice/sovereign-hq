@@ -11,19 +11,19 @@ function integer(value, fallback, max) {
   if (!Number.isInteger(n) || n < 1 || n > max) throw Error('config');
   return n;
 }
-export function configuration(env, preview = false) {
+export function configuration(env) {
   if (env.CHATBOT_ENABLED !== 'true') throw Error('disabled');
   const origins = (env.CHATBOT_ALLOWED_ORIGINS || '').split(',').map(s => s.trim());
   if (!origins.length || origins.some(s => {
     try { const u = new URL(s); return u.origin !== s || u.protocol !== 'https:' || u.username || u.password; } catch { return true; }
   })) throw Error('config');
   const model = env.OPENROUTER_MODEL || MODELS[0];
-  if (!MODELS.includes(model) || !env.OPENROUTER_API_KEY || (!preview && !env.CHATBOT_REDIS_REST_TOKEN) ||
+  if (!MODELS.includes(model) || !env.OPENROUTER_API_KEY || !env.CHATBOT_REDIS_REST_TOKEN ||
       (env.CHATBOT_RATE_LIMIT_SALT || '').length < 32 || env.VERCEL !== '1' || env.CHATBOT_TRUST_VERCEL_IP !== 'true') throw Error('config');
-  const redis = preview ? null : new URL(env.CHATBOT_REDIS_REST_URL);
-  if (redis && (redis.protocol !== 'https:' || redis.username || redis.password || redis.search || redis.hash)) throw Error('config');
+  const redis = new URL(env.CHATBOT_REDIS_REST_URL);
+  if (redis.protocol !== 'https:' || redis.username || redis.password || redis.search || redis.hash) throw Error('config');
   const c = { origins, model, key: env.OPENROUTER_API_KEY, salt: env.CHATBOT_RATE_LIMIT_SALT,
-    redisUrl: redis?.href, redisToken: env.CHATBOT_REDIS_REST_TOKEN,
+    namespace: env.VERCEL_ENV === 'preview' ? 'preview' : 'production', redisUrl: redis.href, redisToken: env.CHATBOT_REDIS_REST_TOKEN,
     daily: integer(env.CHATBOT_DAILY_REQUEST_LIMIT, 100, 10000), rate: integer(env.CHATBOT_CLIENT_REQUESTS_PER_MINUTE, 5, 60),
     maxTokens: integer(env.CHATBOT_MAX_TOKENS, 400, 800), timeout: integer(env.CHATBOT_TIMEOUT_MS, 15000, 25000) };
   if (env.CHATBOT_MAX_REQUEST_USD !== undefined) {
@@ -58,7 +58,6 @@ async function messagesFrom(req) {
   return m.map(({ role, content }) => ({ role, content }));
 }
 export function createHandler({ env = process.env, fetchImpl = globalThis.fetch, clock = Date.now, store } = {}) {
-  const preview = Boolean(store && env.VERCEL_ENV === 'preview' && env.VERCEL_GIT_COMMIT_REF === 'preview/ghl-intake-1218');
   return async function handler(req, res) {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -66,13 +65,13 @@ export function createHandler({ env = process.env, fetchImpl = globalThis.fetch,
     const send = (status, value) => res.status(status).json(value);
     if (req.method === 'GET') {
       let available = false;
-      try { configuration(env, preview); available = true; } catch {} 
+      try { configuration(env); available = true; } catch {} 
       return send(200, { available }); // Configuration check only; POST verifies limiter/provider availability.
     }
     if (req.method !== 'POST') { res.setHeader('Allow', 'GET, POST'); return send(405, { error: { code: 'METHOD_NOT_ALLOWED', message: 'Use POST.' } }); }
     try {
       let c;
-      try { c = configuration(env, preview); } catch { throw fail(503, 'UNAVAILABLE', 'Chat is unavailable.'); }
+      try { c = configuration(env); } catch { throw fail(503, 'UNAVAILABLE', 'Chat is unavailable.'); }
       if (typeof req.headers.origin !== 'string' || !c.origins.includes(req.headers.origin) ||
           (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin')) throw fail(403, 'ORIGIN_DENIED', 'Origin is not allowed.');
       const messages = await messagesFrom(req);
@@ -87,7 +86,10 @@ export function createHandler({ env = process.env, fetchImpl = globalThis.fetch,
       catch { throw fail(503, 'LIMITER_UNAVAILABLE', 'Chat is temporarily unavailable.'); }
       if (![0, 1, 2].includes(reservation)) throw fail(503, 'LIMITER_UNAVAILABLE', 'Chat is temporarily unavailable.');
       if (reservation) throw fail(429, reservation === 1 ? 'RATE_LIMITED' : 'DAILY_BUDGET_EXHAUSTED', 'Chat request limit reached. Please try later.');
-      const system = `${rules}\n\nCurated knowledge:\n${knowledge}`;
+      const topic = messages.at(-1).content;
+      const context = /price|pricing|cost|charge|plan|fee|retainer|\$|how much.*(?:website|app|service)/i.test(topic)
+        ? knowledge : knowledge.replace(/Website costs .*?inclusions\./, '');
+      const system = `${rules}\n\nCurated knowledge:\n${context}\n\nAnswer the latest question only. Never add unrelated examples or a pitch.`;
       const provider = { data_collection: 'deny', allow_fallbacks: false, require_parameters: true };
       if (c.ceiling) {
         // Conservative UTF-8 byte upper bound + generous per-message framing allowance.

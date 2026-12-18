@@ -18,7 +18,7 @@ export function redisStore(config, fetchImpl) {
       const response = await fetchImpl(config.redisUrl, {
         method: 'POST', redirect: 'error', signal: AbortSignal.timeout(3000),
         headers: { Authorization: `Bearer ${config.redisToken}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(['EVAL', RESERVE, '2', `shq:chat:{budget}:day:${day}`, `shq:chat:{budget}:client:${client}:${minute}`,
+        body: JSON.stringify(['EVAL', RESERVE, '2', `shq:chat:{${config.namespace}}:day:${day}`, `shq:chat:{${config.namespace}}:client:${client}:${minute}`,
           String(config.daily), String(config.rate), '172800', '120']),
       });
       if (!response.ok) throw new Error('store');

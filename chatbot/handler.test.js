@@ -26,7 +26,7 @@ test('success sends only server model, privacy controls, bounded output and cura
   const payload = JSON.parse(s.calls[0].init.body);
   assert.equal(payload.max_tokens, 400); assert.equal(payload.tools, undefined);
   assert.deepEqual(payload.provider, { data_collection: 'deny', allow_fallbacks: false, require_parameters: true });
-  assert.match(payload.messages[0].content, /\$399.*\$599.*\$149.*\$799/); assert.match(payload.messages[0].content, /human review/);
+  assert.doesNotMatch(payload.messages[0].content, /\$399/); assert.match(payload.messages[0].content, /human review/);
   assert.equal(r.headers['Cache-Control'], 'no-store');
 });
 test('disabled and missing or invalid config fail before network', async () => {
@@ -115,8 +115,17 @@ test('Redis adapter uses one EVAL with shared hash slot and validates REST resul
   const store = redisStore(c, async (_, init) => { command = JSON.parse(init.body); return { ok: true, json: async () => ({ result: 0 }) }; });
   assert.equal(await store.reserve('hash', 86400000), 0);
   assert.equal(command[0], 'EVAL'); assert.equal(command[1], RESERVE);
-  assert.deepEqual(command.slice(2), ['2', 'shq:chat:{budget}:day:1', 'shq:chat:{budget}:client:hash:1440', '100', '5', '172800', '120']);
+  assert.deepEqual(command.slice(2), ['2', 'shq:chat:{production}:day:1', 'shq:chat:{production}:client:hash:1440', '100', '5', '172800', '120']);
   for (const data of [{ result: '0' }, { error: 'secret' }, {}]) await assert.rejects(redisStore(c, async () => ({ ok: true, json: async () => data })).reserve('hash', 0));
   await assert.rejects(redisStore(c, async () => ({ ok: false })).reserve('hash', 0));
 });
 
+test('pricing context is scoped to relevant questions',async()=>{
+ const s=setup();
+ await s.run({body:{messages:[{role:'user',content:'How much does a website cost?'}]}});
+ assert.match(JSON.parse(s.calls[0].init.body).messages[0].content,/\$399.*\$599.*\$149.*\$799/);
+});
+test('preview also requires Redis and uses a separate namespace',()=>{
+ assert.equal(configuration({...env,VERCEL_ENV:'preview'}).namespace,'preview');
+ assert.throws(()=>configuration({...env,VERCEL_ENV:'preview',CHATBOT_REDIS_REST_TOKEN:''}));
+});
