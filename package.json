@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node --test tests/*.cjs tests/*.mjs"
+    "test": "node --test tests/*.cjs tests/*.mjs chatbot/*.test.js"
   },
   "dependencies": {
     "esbuild": "0.28.2",

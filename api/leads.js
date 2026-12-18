@@ -25,11 +25,13 @@ export default async function handler(req,res){
  const fields=['email','firstname','lastname','phone'].filter(k=>data[k]?.trim()).map(name=>({name,value:data[name].trim(),objectTypeId:'0-1'}));
  const labels={company:'Business',interest:'Interest',workflow:'Workflow',website:'Website or inspiration',referrer:'Referrer',utm_source:'UTM source',utm_medium:'UTM medium',utm_campaign:'UTM campaign',utm_content:'UTM content',utm_term:'UTM term'};
  const message=[...Object.entries(labels).filter(([key])=>data[key]?.trim()).map(([key,label])=>`${label}: ${data[key].trim()}`),`Enquiry page: ${page.href}`,data.challenge&&`Opportunity: ${data.challenge}`,data.message&&`Message: ${data.message}`].filter(Boolean).join('\n');fields.push({name:'message',value:message,objectTypeId:'0-1'});
+ const guide=data.interest==='Sovereign AI Guide';
+ if(guide&&(!ghl||!data.message?.trim()))return send(ghl?400:503,{ok:false,error:'Guide enquiry unavailable'});
  if(ghl){
   let stage='contact';
   const call=async(path,body)=>{const response=await fetch('https://services.leadconnectorhq.com'+path,{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+env.GHL_PRIVATE_TOKEN,Version:'v3','Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(8000)});if(!response.ok)throw Error('delivery');return response.json();};
   try{
-   const contact=await call('/contacts/upsert',{locationId,firstName:data.firstname.trim(),email:data.email.trim(),...(data.lastname?.trim()?{lastName:data.lastname.trim()}:{}),...(data.phone?.trim()?{phone:data.phone.trim()}:{}),source:'Sovereign HQ website'});
+   const contact=await call('/contacts/upsert',{locationId,firstName:data.firstname.trim(),email:data.email.trim(),...(data.lastname?.trim()?{lastName:data.lastname.trim()}:{}),...(data.phone?.trim()?{phone:data.phone.trim()}:{}),source:guide?'Sovereign AI Guide':'Sovereign HQ website'});
    const id=contact?.contact?.id;
    if(typeof id!=='string'||!id||contact.contact.locationId!==locationId)throw Error('contact');
    stage='note';

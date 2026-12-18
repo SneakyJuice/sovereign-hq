@@ -8,3 +8,16 @@ test('wrong location and explicit workflow failure rejected',async()=>{assert.eq
 test('legacy success spelling accepted and timeout sanitized',async()=>{const s=success();s[2]={succeded:true};assert.equal((await run(s)).status,200);assert.equal((await run([new Error('private token')])).status,502);});
 test('missing GHL token preserves published HubSpot intake',async()=>{const r=await run([{}],{GHL_PRIVATE_TOKEN:''});assert.equal(r.status,200);assert.match(r.calls[0].url,/api.hsforms.com/);});
 test('invalid consent never calls provider; GHL readiness independent of HubSpot publication',async()=>{const r=await run([],{},'POST',{firstname:'T',email:'t@example.com',consent:false});assert.equal(r.status,400);assert.equal(r.calls.length,0);assert.equal((await run([],{HUBSPOT_FORM_PUBLISHED:'false'},'GET')).body.ready,true);});
+
+test('AI Guide consented request goes directly to HighLevel with a separate source',async()=>{
+ const lead={firstname:'Guide',email:'test@example.com',consent:true,interest:'Sovereign AI Guide',message:'Please help with invoices'};
+ const result=await run(success(),{},'POST',lead);
+ assert.equal(result.status,200);
+ assert.equal(JSON.parse(result.calls[0].opts.body).source,lead.interest);
+ assert.ok(JSON.parse(result.calls[1].opts.body).body.includes(lead.message));
+ for (const [patch,environment] of [[{consent:false},{}],[{message:''},{}],[{messages:[]},{}],[{},{GHL_PRIVATE_TOKEN:''}]]){
+  const blocked=await run([],environment,'POST',{...lead,...patch});
+  assert.equal(blocked.calls.length,0);
+  assert.ok(blocked.status>=400);
+ }
+});
