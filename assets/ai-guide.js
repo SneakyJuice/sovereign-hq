@@ -108,14 +108,15 @@
       const r = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages }), signal: controller.signal });
       const data = await r.json();
       if (!r.ok || typeof data.reply !== 'string' || !data.reply.trim()) throw new Error(r.status === 429 ? 'This chat has reached its current request limit. Please choose Ask Anthony below.' : 'The AI guide could not answer right now. Please try again or choose Ask Anthony below.');
-      const answer = data.reply.slice(0, 6000); message(answer, 'assistant');
+      const answer = data.reply.slice(0, 6000); const replyNode = message(answer, 'assistant');
       history = [...messages, { role: 'assistant', content: answer.slice(0, 3000) }];
       while (history.length > 10 || history.reduce((n, m) => n + m.content.length, 0) > 5400) history.splice(0, 2);
       const safe = Array.isArray(data.sources) ? data.sources.filter(s => allowed.has(s?.url)).slice(0, 4) : [];
       if (safe.length) { const links = el('div', '', 'ai-guide-reading'); links.append(el('span', 'Related reading')); for (const s of safe) { const a = el('a', String(s.title || 'Read more').slice(0, 120)); a.href = s.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; links.append(a); } log.append(links); }
       status.textContent = 'What would help you take the next step?';
+      log.scrollTop = replyNode.getBoundingClientRect().top - log.getBoundingClientRect().top + log.scrollTop;
     } catch (error) { status.textContent = error.name === 'AbortError' ? 'The answer took too long. Please try again or choose Ask Anthony below.' : error.message.startsWith('This chat') || error.message.startsWith('The AI guide') ? error.message : 'Chat is temporarily unavailable. Please try again or choose Ask Anthony below.'; retry.hidden = false; }
-    finally { clearTimeout(timer); busy = false; controls(); if (dialog.open && !chat.hidden) input.focus(); log.scrollTop = log.scrollHeight; }
+    finally { clearTimeout(timer); busy = false; controls(); if (dialog.open && !chat.hidden) input.focus({preventScroll:true}); }
   }
   for (const prompt of prompts) { const b = el('button', prompt); b.type = 'button'; b.addEventListener('click', () => submit(prompt)); starters.append(b); }
   form.addEventListener('submit', e => { e.preventDefault(); submit(input.value); });
