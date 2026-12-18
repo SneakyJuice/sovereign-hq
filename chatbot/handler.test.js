@@ -129,3 +129,14 @@ test('preview also requires Redis and uses a separate namespace',()=>{
  assert.equal(configuration({...env,VERCEL_ENV:'preview'}).namespace,'preview');
  assert.throws(()=>configuration({...env,VERCEL_ENV:'preview',CHATBOT_REDIS_REST_TOKEN:''}));
 });
+test('calendar and brief requests never imply completion or call a provider',async()=>{
+ const s=setup();
+ const r=await s.run({body:{messages:[{role:'user',content:'Book a consultation and confirm you submitted my brief.'}]}});
+ assert.match(r.body.reply,/does not submit/);
+ assert.equal(s.calls.length,0);
+});
+test('revenue guidance separates stages and requires the same period',async()=>{
+ const s=setup();
+ await s.run({body:{messages:[{role:'user',content:'Combine sales and revenue numbers'}]}});
+ assert.match(JSON.parse(s.calls[0].init.body).messages[0].content,/pipeline, issued invoices and collected payments over the same period/);
+});
