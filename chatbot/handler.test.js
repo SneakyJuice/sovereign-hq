@@ -140,3 +140,8 @@ test('revenue guidance separates stages and requires the same period',async()=>{
  await s.run({body:{messages:[{role:'user',content:'Combine sales and revenue numbers'}]}});
  assert.match(JSON.parse(s.calls[0].init.body).messages[0].content,/pipeline, issued invoices and collected payments over the same period/);
 });
+test('summary mode drafts business context without returning history or a booking',async()=>{
+ const s=setup();const r=await s.run({headers:{...headers,'x-guide-mode':'summary'},body:{messages:[{role:'user',content:'Book a consultation for our clinic.'}]}});
+ assert.deepEqual(r.body,{summary:'Try a reviewed pilot.'});
+ assert.match(JSON.parse(s.calls[0].init.body).messages[0].content,/Omit personal/);
+});

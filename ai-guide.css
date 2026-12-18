@@ -56,3 +56,7 @@
 .ai-guide .ai-guide-log{min-height:140px}
 .ai-guide-launcher:focus-visible{outline:3px solid var(--guide-brass)}
 @media(max-height:760px){.ai-guide .guide-chat{gap:8px}.ai-guide[open]{gap:10px}.ai-guide .ai-guide-header h2{font-size:23px}.ai-guide .ai-guide-disclosure{font-size:11px}}
+.guide-lead select{width:100%;min-width:0;max-width:100%;border:1px solid var(--guide-muted);padding:10px 4px;background:var(--guide-paper);color:var(--guide-ink);font-size:16px}
+.guide-lead small{font-size:12px;font-weight:400;color:var(--guide-muted)}
+.guide-lead{grid-template-columns:minmax(0,1fr)}
+.ai-guide .guide-lead button{min-height:44px}

@@ -1,5 +1,6 @@
+import {guard,slots,book} from '../chatbot/calendar.js';
 const LIMIT=16384;
-const bounds={firstname:100,lastname:100,email:254,phone:60,company:200,message:4000,challenge:4000,website:1000,interest:150,workflow:200,contact_website:200,pageUrl:1000,pageUri:1000,referrer:1000,utm_source:150,utm_medium:150,utm_campaign:200,utm_content:200,utm_term:200};
+const bounds={slot:32,summary:600,firstname:100,lastname:100,email:254,phone:60,company:200,message:4000,challenge:4000,website:1000,interest:150,workflow:200,contact_website:200,pageUrl:1000,pageUri:1000,referrer:1000,utm_source:150,utm_medium:150,utm_campaign:200,utm_content:200,utm_term:200};
 function safeUrl(value){try{const u=new URL(value);return ['https:','http:'].includes(u.protocol)&&!u.username&&!u.password?u:null;}catch{return null;}}
 export default async function handler(req,res){
  const send=(status,body)=>{res.setHeader('Cache-Control','no-store');return res.status(status).json(body);};
@@ -27,22 +28,38 @@ export default async function handler(req,res){
  const message=[...Object.entries(labels).filter(([key])=>data[key]?.trim()).map(([key,label])=>`${label}: ${data[key].trim()}`),`Enquiry page: ${page.href}`,data.challenge&&`Opportunity: ${data.challenge}`,data.message&&`Message: ${data.message}`].filter(Boolean).join('\n');fields.push({name:'message',value:message,objectTypeId:'0-1'});
  const guide=data.interest==='Sovereign AI Guide';
  if(guide&&(!ghl||!data.message?.trim()))return send(ghl?400:503,{ok:false,error:'Guide enquiry unavailable'});
+ if(('slot' in data || 'summary' in data) && !guide)return send(400,{ok:false});
+ if('slot' in data){
+  if(!data.slot||data.workflow!=='Confirm discovery call')return send(400,{ok:false});
+  try{
+   if(!await guard(env,req.headers['x-vercel-forwarded-for'],'book'))return send(429,{ok:false});
+   if(!(await slots(env)).includes(data.slot))return send(409,{ok:false,code:'SLOT_UNAVAILABLE'});
+  }catch{return send(503,{ok:false,code:'CALENDAR_UNAVAILABLE'})}
+ }
  if(ghl){
-  let stage='contact';
+  let stage='contact',booked=false;
   const call=async(path,body)=>{const response=await fetch('https://services.leadconnectorhq.com'+path,{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+env.GHL_PRIVATE_TOKEN,Version:'v3','Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(8000)});if(!response.ok)throw Error('delivery');return response.json();};
   try{
    const contact=await call('/contacts/upsert',{locationId,firstName:data.firstname.trim(),email:data.email.trim(),...(data.lastname?.trim()?{lastName:data.lastname.trim()}:{}),...(data.phone?.trim()?{phone:data.phone.trim()}:{}),source:guide?'Sovereign AI Guide':'Sovereign HQ website'});
    const id=contact?.contact?.id;
    if(typeof id!=='string'||!id||contact.contact.locationId!==locationId)throw Error('contact');
+
+   if(data.slot){
+    stage='booking';
+    try{booked=await book(env,locationId,id,data.slot)}catch{ /* retain contact context for manual reconciliation */ }
+   }
    stage='note';
+   const context=[message,data.summary?.trim()&&'Conversation summary reviewed by visitor: '+data.summary.trim(),
+    data.slot&&(booked?'Confirmed discovery call: ':'Booking unverified, check calendar before following up: ')+data.slot].filter(Boolean).join('\n');
    const escape=v=>v.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-   const note=await call('/contacts/'+encodeURIComponent(id)+'/notes',{body:escape(message+'\nConsent: visitor agreed to use details to respond to this enquiry.\nReceived: '+new Date().toISOString())});
+   const note=await call('/contacts/'+encodeURIComponent(id)+'/notes',{body:escape(context+'\nConsent: visitor agreed to use details to respond to this enquiry.\nReceived: '+new Date().toISOString())});
    if(!note?.note?.id)throw Error('note');
    stage='workflow';
    const enrolled=await call('/contacts/'+encodeURIComponent(id)+'/workflow/'+encodeURIComponent(workflowId),{});
    if(enrolled?.succeeded!==true&&enrolled?.succeded!==true)throw Error('workflow');
-   return send(200,{ok:true});
-  }catch{return send(502,{ok:false,error:stage==='contact'?'Enquiry delivery could not be confirmed. Please contact us directly.':'Your contact may be saved, but follow-up could not be confirmed. Please contact us directly.',code:'GHL_DELIVERY_UNCONFIRMED',stage});}
+   if(data.slot&&!booked)return send(502,{ok:false,code:'CHECK_BOOKING'});
+   return send(200,data.slot?{ok:true,booked:true,slot:data.slot}:{ok:true});
+  }catch{if(booked)return send(200,{ok:true,booked:true,slot:data.slot,followup:false});return send(502,{ok:false,error:stage==='contact'?'Enquiry delivery could not be confirmed. Please contact us directly.':'Your contact may be saved, but follow-up could not be confirmed. Please contact us directly.',code:'GHL_DELIVERY_UNCONFIRMED',stage});}
  }
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
  try{const response=await fetch(`https://api.hsforms.com/submissions/v3/integration/submit/${encodeURIComponent(portal)}/${encodeURIComponent(form)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fields,context:{pageUri:page.href,pageName:'Sovereign HQ enquiry'},legalConsentOptions:{consent:{consentToProcess:true,text:'I agree that Sovereign HQ may use these details to respond to my enquiry.'}}}),signal:controller.signal});if(!response.ok)return send(502,{ok:false,error:'Enquiry delivery failed'});return send(200,{ok:true});}catch{return send(502,{ok:false,error:'Enquiry delivery failed'});}finally{clearTimeout(timer);}
